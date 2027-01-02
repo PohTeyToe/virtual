@@ -20,7 +20,7 @@
   }, { capture: true })
 </script>
 <script type="module">
-  import { Virtualizer, elementScroll, observeElementOffset, observeElementRect } from 'https://esm.sh/@tanstack/virtual-core@3.22.5'
+  import { Virtualizer, elementScroll, observeElementOffset, observeElementRect } from '@tanstack/virtual-core'
   // A grid: one virtualizer for the rows, one for the columns, one scroller.
   const make = (horizontal, count, size) => {
     const v = new Virtualizer({ count, horizontal, estimateSize: () => size, getScrollElement: () => scroller,

@@ -1,0 +1,9 @@
+{
+  "name": "webkit-scroll-anchoring",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite" },
+  "dependencies": { "@tanstack/virtual-core": "3.22.5" },
+  "devDependencies": { "vite": "^7.0.0" },
+  "stackblitz": { "startCommand": "npm run dev" }
+}
