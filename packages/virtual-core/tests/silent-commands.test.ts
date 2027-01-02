@@ -232,27 +232,34 @@ test('a command settles in place after a smooth scroll has reported', async () =
   expect(onSettled.mock.calls).toEqual([[true]])
 })
 
-test('scrollToEnd waits until rows added after it are drawn', async () => {
-  const onSettled = vi.fn()
-  const { v, el, scroll, frame } = endList(3)
-  v.resizeItem(2, 92)
-  v.scrollToEnd({ onSettled })
-  v.setOptions({ ...v.options, count: 5 })
-  v.getTotalSize()
-  for (let i = 0; i < 6; i++) frame()
-  await Promise.resolve()
-  expect(onSettled).not.toHaveBeenCalled()
+// (With content after them, the new rows can still fit where the old ones did.)
+test.each([
+  { rows: 3, last: 92, added: 2, footer: 0, end: 92 },
+  { rows: 2, last: 64, added: 1, footer: 60, end: 24 },
+])(
+  'scrollToEnd waits until rows added after it are drawn (footer: $footer)',
+  async ({ rows, last, added, footer, end }) => {
+    const onSettled = vi.fn()
+    const { v, el, scroll, frame } = endList(rows)
+    v.resizeItem(rows - 1, last)
+    v.scrollToEnd({ onSettled })
+    v.setOptions({ ...v.options, count: rows + added })
+    v.getTotalSize()
+    for (let i = 0; i < 6; i++) frame()
+    await Promise.resolve()
+    expect(onSettled).not.toHaveBeenCalled()
 
-  el.scrollHeight = v.getTotalSize()
-  v._willUpdate()
-  for (let i = 0; i < 6; i++) {
-    frame()
-    if (el.scrollTop !== v.scrollOffset) scroll(true)
-  }
-  await Promise.resolve()
-  expect([v.scrollOffset, el.scrollTop]).toEqual([92, 92])
-  expect(onSettled.mock.calls).toEqual([[true]])
-})
+    el.scrollHeight = v.getTotalSize() + footer
+    v._willUpdate()
+    for (let i = 0; i < 6; i++) {
+      frame()
+      if (el.scrollTop !== v.scrollOffset) scroll(true)
+    }
+    await Promise.resolve()
+    expect([v.scrollOffset, el.scrollTop]).toEqual([end, end])
+    expect(onSettled.mock.calls).toEqual([[true]])
+  },
+)
 
 // The first command is where the element is, so nothing moves. The second one
 // still has to see that the end will.

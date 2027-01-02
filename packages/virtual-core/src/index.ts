@@ -3183,13 +3183,14 @@ export class Virtualizer<
   // has still to move. With content after the list, a size that was read but
   // not drawn shows as less room after it than before. Where list and content
   // fit, nothing shows it, so an item that the end of the element has a part
-  // in is left to its scroll event.
+  // in is left to its scroll event. So is every command to the end, whatever
+  // row was the last one when it was made.
   //
   // A choice: with a `scrollToFn` that writes some frames late, a write can
   // still be on its way here, and `onSettled` can say `false` although the
   // list ends in the right place. We don't remember every write for that.
   private _isSilentlyAtTarget = (state: ScrollState, target: number) => {
-    if (approxEqual(this.getScrollOffset(), target)) return false
+    if (state.toEnd || approxEqual(this.getScrollOffset(), target)) return false
     const seen = this._readElementOffset()
     const layoutMax =
       this._getLayoutTotalSize() + this.options.scrollMargin - this.getSize()
