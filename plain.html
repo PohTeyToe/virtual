@@ -9,13 +9,15 @@
 <button onclick="header.style.height = header.offsetHeight + 40 + 'px'">Grow the header</button>
 <p id="moved"></p>
 <script>
-  // Says how far the row at the top of the view moved.
+  // Says how far the first row in view moved.
   document.querySelector('button').addEventListener('click', () => {
-    const { left, top } = scroller.getBoundingClientRect()
-    const row = document.elementsFromPoint(left + 20, top + 150).find((el) => el.matches('p, .cell'))
-    const before = row?.getBoundingClientRect().top
+    const rows = () => [...scroller.querySelectorAll('#rows p, .cell')]
+    const top = (row) => row.getBoundingClientRect().top
+    const row = rows().find((row) => top(row) > scroller.getBoundingClientRect().top + 50)
+    const before = top(row)
     setTimeout(() => {
-      if (row) moved.textContent = 'Rows moved: ' + Math.round(row.getBoundingClientRect().top - before) + 'px'
+      const after = top(rows().find((other) => other.textContent === row.textContent))
+      moved.textContent = 'Rows moved: ' + Math.round(after - before) + 'px'
     }, 300)
   }, { capture: true })
 </script>
