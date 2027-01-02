@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Scroll anchoring stops in WebKit</title>
+<p>1. Scroll down a bit. 2. Press the button. The rows should stay where they are.</p>
+<div id="scroller" style="height: 300px; overflow: auto">
+  <div id="header" style="height: 40px; background: gold">header</div>
+  <div id="sizer" style="position: relative"></div>
+</div>
+<button onclick="header.style.height = header.offsetHeight + 40 + 'px'">Grow the header</button>
+<p id="moved"></p>
+<script>
+  // Says how far the row at the top of the view moved.
+  document.querySelector('button').addEventListener('click', () => {
+    const { left, top } = scroller.getBoundingClientRect()
+    const row = document.elementsFromPoint(left + 20, top + 150).find((el) => el.matches('p, .cell'))
+    const before = row?.getBoundingClientRect().top
+    setTimeout(() => {
+      if (row) moved.textContent = 'Rows moved: ' + Math.round(row.getBoundingClientRect().top - before) + 'px'
+    }, 300)
+  }, { capture: true })
+</script>
+<script type="module">
+  import { Virtualizer, elementScroll, observeElementOffset, observeElementRect } from 'https://esm.sh/@tanstack/virtual-core@3.22.5'
+  // A grid: one virtualizer for the rows, one for the columns, one scroller.
+  const make = (horizontal, count, size) => {
+    const v = new Virtualizer({ count, horizontal, estimateSize: () => size, getScrollElement: () => scroller,
+      scrollToFn: elementScroll, observeElementOffset, observeElementRect, onChange: () => render() })
+    return v
+  }
+  const rows = make(false, 1000, 40), columns = make(true, 50, 120)
+  const render = () => {
+    sizer.style.height = rows.getTotalSize() + 'px'
+    sizer.style.width = columns.getTotalSize() + 'px'
+    sizer.replaceChildren(...rows.getVirtualItems().flatMap((r) => columns.getVirtualItems().map((c) => {
+      const cell = document.createElement('div')
+      cell.className = 'cell'; cell.textContent = r.index + ':' + c.index
+      cell.style.cssText = `position:absolute;top:0;left:0;width:120px;height:40px;transform:translate(${c.start}px,${r.start}px)`
+      return cell
+    })))
+  }
+  for (const v of [rows, columns]) { v._didMount(); v._willUpdate() }
+  render()
+</script>

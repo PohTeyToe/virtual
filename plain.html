@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Scroll anchoring stops in WebKit</title>
+<p>1. Scroll down a bit. 2. Press the button. The rows should stay where they are.</p>
+<div id="scroller" style="height: 300px; overflow: auto">
+  <div id="header" style="height: 40px; background: gold">header</div>
+  <div id="rows"></div>
+</div>
+<button onclick="header.style.height = header.offsetHeight + 40 + 'px'">Grow the header</button>
+<p id="moved"></p>
+<script>
+  // Says how far the row at the top of the view moved.
+  document.querySelector('button').addEventListener('click', () => {
+    const { left, top } = scroller.getBoundingClientRect()
+    const row = document.elementsFromPoint(left + 20, top + 150).find((el) => el.matches('p, .cell'))
+    const before = row?.getBoundingClientRect().top
+    setTimeout(() => {
+      if (row) moved.textContent = 'Rows moved: ' + Math.round(row.getBoundingClientRect().top - before) + 'px'
+    }, 300)
+  }, { capture: true })
+</script>
+<script>
+  for (let i = 0; i < 200; i++) rows.append(Object.assign(document.createElement('p'), { textContent: 'row ' + i }))
+  // Once is enough: change the page and read layout inside a scroll event.
+  scroller.addEventListener('scroll', () => {
+    rows.style.paddingBottom = '1px'
+    scroller.scrollHeight
+  }, { once: true })
+</script>
