@@ -1,4 +1,5 @@
 import { classifyScrollEvent } from './scroll-classifier'
+import { approxEqual } from './utils'
 import type { ScrollEventKind } from './scroll-classifier'
 
 interface PendingWrite {
@@ -55,14 +56,18 @@ export class ScrollWrites {
   // the clamped read-back keeps it pending, any other scroll event (a real
   // gesture) cancels it, and so does any later write that does not keep it.
   clamped: { target: number; maxAtWrite: number } | null = null
+  // A write left the element neither at its target nor at the edge that cuts
+  // it off: the `scrollToFn` writes later, or animates. Until a scroll event.
+  underway = false
 
   constructor(
     private readonly host: {
-      // Move the element to its own position `offset`.
+      // Move the element to its own position `offset`. Returns where it is
+      // after the call, or null where that cannot be read.
       scrollTo: (
         offset: number,
         options: { behavior: ScrollBehavior; adjustments?: number },
-      ) => void
+      ) => number | null
       // The element's own scroll range, or null where it cannot be read.
       elementMax: () => number | null
       // How far the element sits behind the layout (the held correction).
@@ -92,7 +97,13 @@ export class ScrollWrites {
       this.clamped = null
     }
     this.pending = write
-    this.host.scrollTo(offset - this.host.hold(), { behavior, adjustments })
+    const hold = this.host.hold()
+    const at = this.host.scrollTo(offset - hold, { behavior, adjustments })
+    if (at !== null) {
+      const max = this.host.elementMax() ?? Infinity
+      const landing = Math.max(Math.min(write.target - hold, max), 0)
+      if (!approxEqual(at, landing)) this.underway = true
+    }
     return write
   }
 
@@ -152,6 +163,7 @@ export class ScrollWrites {
   // A scroll event of that kind reported `offset`.
   reported = (kind: ScrollEventKind, offset: number) => {
     this.pending = null
+    this.underway = false
     // Remember where our own write was reported. Its echo at rest leaves
     // that as it is; any other report clears it.
     if (
@@ -181,6 +193,7 @@ export class ScrollWrites {
   // The element is let go of: a write to it will never be read back.
   reset = () => {
     this.pending = null
+    this.underway = false
     this._reportedAt = null
     this.clamped = null
   }

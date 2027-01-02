@@ -396,8 +396,7 @@ const SURVIVES: Record<string, string> = {
   _drawnListEnd: 'the last draw, which can come before the first attach',
   _dropQueued: 'its own microtask resets it, and none runs inside a trace',
 
-  // Read only while a command waits for a fling. That takes a scroll event
-  // from the new element, which has replaced it by then.
+  // Read only while a command waits, and the next attach reads the new element.
   _lastElementOffset: 'never read before it is replaced',
 }
 

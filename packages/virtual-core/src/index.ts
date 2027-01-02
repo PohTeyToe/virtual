@@ -689,6 +689,10 @@ export class Virtualizer<
   // last `getTotalSize()` an adapter drew), not a layout that measurements
   // moved since.
   private _trailing = 0
+  // The same, read only while the element can scroll: under a list that fits,
+  // `_trailing` is the blank space too. Less room than this after the list
+  // means a size that was read but is not drawn (`_isSilentlyAtTarget`).
+  private _contentAfter = 0
   private _drawnListEnd = Infinity
   // The touch gesture in progress (see `IosGesture`). Its tail closing on
   // its own makes a write possible again: the last momentum frame may have
@@ -733,8 +737,9 @@ export class Virtualizer<
     },
   })
   // The last position the scroll handler was given, in the element's own
-  // coordinates. The tail compares it with the element (`tailStillMoving`
-  // above).
+  // coordinates, or where the element was on attach. The tail
+  // (`tailStillMoving` above) and a waiting command (`_isSilentlyAtTarget`)
+  // compare it with the element.
   private _lastElementOffset: number | null = null
   // Our writes to the element, their read-backs and the clamp retry (see
   // `ScrollWrites`).
@@ -744,6 +749,7 @@ export class Virtualizer<
       // Where the write left the element: clamped, ignored, or not landed yet.
       const seen = this._readElementOffset()
       if (seen !== null) this._lastSeenOffset = seen
+      return seen
     },
     elementMax: () => this._elementMaxScrollOffset(),
     hold: () => this._holdOffset,
@@ -1308,6 +1314,7 @@ export class Virtualizer<
     this._holdOffset = 0
     this._reportedOverscroll = false
     this._trailing = 0
+    this._contentAfter = 0
     // (The gesture and the wheel hold were ended with their listeners, in the
     // unsubs above.)
     this._writes.reset()
@@ -1426,6 +1433,7 @@ export class Virtualizer<
     } else {
       this.targetWindow = this.scrollElement?.window ?? null
     }
+    this._lastElementOffset = this._readElementOffset()
 
     // Start where the element already is (#1479). A render can read the
     // default `initialOffset` before the element attaches, and the mount
@@ -1975,6 +1983,19 @@ export class Virtualizer<
     // target reflects it even when no render ran in between.
     this.getMeasurements()
     const targetOffset = this.getScrollStateTarget(this.scrollState)
+
+    if (this._isSilentlyAtTarget(this.scrollState, targetOffset)) {
+      // As if it was reported, and as a command's write drops a clamped one.
+      this._writes.pending = null
+      this._writes.clamped = null
+      this.scrollOffset = targetOffset
+      this.scrollState.stableFrames = 0
+      // Scheduled first: `onChange` can throw.
+      this.scheduleScrollReconcile()
+      // (Not `maybeNotify`: the same rows can be in view.)
+      this.notify(false)
+      return
+    }
 
     // Index targets can still depend on cached sizes during the first rAF,
     // which runs before ResizeObserver delivers pending measurements. Wait
@@ -3046,6 +3067,7 @@ export class Virtualizer<
     if (elementMax === null) return
     const trailing = elementMax + this.getSize() - this._drawnListEnd
     this._trailing = trailing > 0 ? trailing : 0
+    if (elementMax > 0.5) this._contentAfter = this._trailing
   }
 
   // The element's own scroll range, or null where it cannot be read (no
@@ -3131,6 +3153,12 @@ export class Virtualizer<
     )
   }
 
+  // Whether the adapter has read the layout's current size to draw it.
+  private _isSizeRead = () =>
+    this._drawnListEnd ===
+    Math.max(this._getLayoutTotalSize() - this._holdOffset, 0) +
+      this.options.scrollMargin
+
   // The layout fits the viewport and the element has no scroll range: its
   // one position is 0, and no scroll event will ever report another.
   private _isUnscrollable = () => {
@@ -3141,15 +3169,51 @@ export class Virtualizer<
     // this layout. An adapter that calls `_willUpdate` before it draws (Solid
     // in `onChange`, Vue and Lit from `setOptions`) still has the old sizer,
     // and other content after the list can give the new one a range.
+    if (!this._isSizeRead()) return false
+    const elementMax = this._elementMaxScrollOffset()
+    return elementMax !== null && elementMax <= 0.5
+  }
+
+  // Whether the element is at the command's target while `scrollOffset` is
+  // not, and no scroll event will say so, because the write left it where it
+  // was. Believe the element only when nothing we know of can still move it:
+  // the list is drawn in full (a hidden element has no room for it), every
+  // write has been seen to land, and no scroll event is still to come.
+  // Taking the position earlier also hides from the next command that the end
+  // has still to move. With content after the list, a size that was read but
+  // not drawn shows as less room after it than before. Where list and content
+  // fit, nothing shows it, so an item that the end of the element has a part
+  // in is left to its scroll event.
+  //
+  // A choice: with a `scrollToFn` that writes some frames late, a write can
+  // still be on its way here, and `onSettled` can say `false` although the
+  // list ends in the right place. We don't remember every write for that.
+  private _isSilentlyAtTarget = (state: ScrollState, target: number) => {
+    if (approxEqual(this.getScrollOffset(), target)) return false
+    const seen = this._readElementOffset()
+    const layoutMax =
+      this._getLayoutTotalSize() + this.options.scrollMargin - this.getSize()
     if (
-      this._drawnListEnd !==
-      Math.max(this._getLayoutTotalSize() - this._holdOffset, 0) +
-        this.options.scrollMargin
+      seen === null ||
+      seen !== this._lastElementOffset ||
+      this._writes.underway ||
+      !approxEqual(this._toLayoutOffset(seen), target) ||
+      !this._isSizeRead() ||
+      layoutMax + this._contentAfter > this.getMaxScrollOffset() + 1
     ) {
       return false
     }
-    const elementMax = this._elementMaxScrollOffset()
-    return elementMax !== null && elementMax <= 0.5
+    if (state.index == null) return true
+    const info = this._getOffsetForIndex(
+      state.index,
+      state.align,
+      state.autoEdge,
+    )
+    return (
+      info !== undefined &&
+      !(info.align === 'end' && state.index >= this.options.count - 1) &&
+      info.natural <= target + 1
+    )
   }
 
   private getVirtualDistanceFromEnd = (
